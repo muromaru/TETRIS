@@ -37,9 +37,17 @@ bool CheckCollision(int nx, int ny, int targetBlock[4][4]) {
 }
 
 void Think() {
+    // 評価の重み（調整のキモ）
+    const int WEIGHT_LINE_CLEAR = 500;   // 行消去（少し下げる）
+    const int WEIGHT_HOLES = -4000; // 穴（大幅にペナルティ増）
+    const int WEIGHT_BUMPINESS = -100;  // 凹凸（ペナルティ増）
+    const int WEIGHT_AGGREGATE_HEIGHT = -15;   // 合計の高さ（少し重く）
+    const int WEIGHT_LANDING_HEIGHT = 10;    // 接地位置の低さ（より下へ）
+
     int bestScore = -9999999;
     targetX = 3;
     targetRotCount = 0;
+
     for (int r = 0; r < 4; r++) {
         int testBlock[4][4];
         if (r == 0) memcpy(testBlock, blocks[curType], sizeof(testBlock));
@@ -47,35 +55,64 @@ void Think() {
             int prev[4][4]; memcpy(prev, testBlock, sizeof(testBlock));
             for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) testBlock[x][3 - y] = prev[y][x];
         }
+
         for (int tx = -3; tx < SCREEN_WIDTH; tx++) {
             if (CheckCollision(tx, 0, testBlock)) continue;
+
             int ty = 0;
             while (!CheckCollision(tx, ty + 1, testBlock)) ty++;
+
+            // シミュレーション用の仮想フィールド
             int tempField[SCREEN_HEIGHT][SCREEN_WIDTH];
             memcpy(tempField, field, sizeof(tempField));
-            for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) if (testBlock[y][x]) tempField[ty + y][tx + x] = 1;
-            int linesCleared = 0, holes = 0, bumpiness = 0, aggregateHeight = 0;
+            for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++)
+                if (testBlock[y][x]) tempField[ty + y][tx + x] = 1;
+
+            // --- 特徴量の抽出 ---
+            int linesCleared = 0;
             for (int y = 0; y < SCREEN_HEIGHT; y++) {
                 bool full = true;
                 for (int x = 0; x < SCREEN_WIDTH; x++) if (!tempField[y][x]) full = false;
                 if (full) linesCleared++;
             }
+
+            int holes = 0;
+            int aggregateHeight = 0;
             int heights[SCREEN_WIDTH] = { 0 };
             for (int x = 0; x < SCREEN_WIDTH; x++) {
                 bool blockFound = false;
                 for (int y = 0; y < SCREEN_HEIGHT; y++) {
                     if (tempField[y][x]) {
-                        if (!blockFound) { heights[x] = SCREEN_HEIGHT - y; aggregateHeight += heights[x]; blockFound = true; }
+                        if (!blockFound) {
+                            heights[x] = SCREEN_HEIGHT - y;
+                            aggregateHeight += heights[x];
+                            blockFound = true;
+                        }
                     }
-                    else if (blockFound) holes++;
+                    else if (blockFound) {
+                        holes++; // 上にブロックがあるのに空いているマス
+                    }
                 }
             }
+
+            int bumpiness = 0;
             for (int x = 0; x < SCREEN_WIDTH - 1; x++) {
                 int diff = heights[x] - heights[x + 1];
                 bumpiness += (diff > 0) ? diff : -diff;
             }
-            int score = (linesCleared * 1000) - (holes * 500) - (bumpiness * 20) - (aggregateHeight * 10) + (ty * 5);
-            if (score > bestScore) { bestScore = score; targetX = tx; targetRotCount = r; }
+
+            // --- 評価スコアの計算 ---
+            int score = (linesCleared * WEIGHT_LINE_CLEAR)
+                + (holes * WEIGHT_HOLES)
+                + (bumpiness * WEIGHT_BUMPINESS)
+                + (aggregateHeight * WEIGHT_AGGREGATE_HEIGHT)
+                + (ty * WEIGHT_LANDING_HEIGHT);
+
+            if (score > bestScore) {
+                bestScore = score;
+                targetX = tx;
+                targetRotCount = r;
+            }
         }
     }
 }

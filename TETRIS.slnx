@@ -3,5 +3,5 @@
     <Platform Name="x64" />
     <Platform Name="x86" />
   </Configurations>
-  <Project Path="tetoris/tetoris.vcxproj" Id="7add6b04-41e7-4dcf-a71a-953ea5a9adc7" />
+  <Project Path="TETRIS/tetoris.vcxproj" Id="7add6b04-41e7-4dcf-a71a-953ea5a9adc7" />
 </Solution>
